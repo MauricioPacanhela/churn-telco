@@ -81,7 +81,7 @@ def pct(x, casas=1):
 
 
 FMT_PCT = FuncFormatter(lambda v, _: br(100 * v, 0) + '%')
-FMT_MIL = FuncFormatter(lambda v, _: br(v / 1000, 0) + ' mil')
+FMT_USD = FuncFormatter(lambda v, _: 'US$ 0' if v == 0 else ('−' if v < 0 else '') + 'US$ ' + br(abs(v) / 1000, 0) + ' mil')
 
 
 def nota(fig, texto):
@@ -251,20 +251,21 @@ g_05 = ganho(proba_teste, yt, valor_teste, 0.5)
 fig, ax = plt.subplots(figsize=(9, 5.8))
 ax.plot(lims, g, color=AZUL, lw=3)
 ax.axhline(g_todos, color=LARANJA, ls='--', lw=2)
-ax.text(0.9, g_todos + 1800, f'Ligar para todos: {br(g_todos / 1000, 1)} mil', ha='right', fontsize=13, color=TEXTO)
-for t, v, txt, dy in [(LIMIAR, g_lim, f'Limiar escolhido ({br(LIMIAR, 2)})\n{br(g_lim / 1000, 1)} mil, 963 contatos', -24000),
-                      (0.5, g_05, f'Limiar padrão (0,5)\n{br(g_05 / 1000, 1)} mil, 318 contatos', 9000)]:
+ax.text(0.9, g_todos + 1800, f'Ligar para todos: US$ {br(g_todos / 1000, 1)} mil', ha='right', fontsize=13, color=TEXTO)
+for t, v, txt, dy in [(LIMIAR, g_lim, f'Limiar escolhido ({br(LIMIAR, 2)})\nUS$ {br(g_lim / 1000, 1)} mil, 963 contatos', -24000),
+                      (0.5, g_05, f'Limiar padrão (0,5)\nUS$ {br(g_05 / 1000, 1)} mil, 318 contatos', 9000)]:
     ax.scatter([t], [v], s=90, color=AZUL, zorder=5, edgecolor='white', linewidth=2)
     ax.annotate(txt, (t, v), xytext=(t + 0.03, v + dy), fontsize=13,
                 arrowprops=dict(arrowstyle='-', color=TEXTO2, lw=1))
-ax.yaxis.set_major_formatter(FMT_MIL)
+ax.yaxis.set_major_formatter(FMT_USD)
 ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: br(v, 1)))
 ax.set_ylim(0, 90000)
 ax.set_xlim(0, 0.9)
 ax.set_xlabel('Limiar de probabilidade para entrar na campanha')
-ax.set_ylabel('Ganho da campanha')
+ax.set_ylabel('Ganho da campanha (US$)')
 ax.set_title('Ganho da campanha de retenção por limiar')
-nota(fig, 'Teste (1.409 clientes). Premissas: contato custa 20; 30% dos contatados que sairiam ficam; '
+nota(fig, r'Teste (1.409 clientes). Valores em US\$. Premissas: contato custa US\$ 20; '
+          '30% dos contatados que sairiam ficam; '
           'valor = 12 meses de mensalidade. Limiar escolhido só com dados de treino.')
 salvar(fig, '05_ganho_por_limiar')
 
@@ -320,15 +321,43 @@ for ax, m, tit in [(axes[0], m_mod, 'Com o modelo'), (axes[1], m_tod, 'Ligando p
     ax.grid(visible=False)
     for s in ax.spines.values():
         s.set_visible(False)
-axes[0].set_ylabel('Custo por contato')
+axes[0].set_ylabel('Custo por contato (US$)')
 fig.subplots_adjust(top=0.80)
-fig.suptitle('Ganho no teste por cenário (em mil)', x=0.01, y=0.99, ha='left', fontsize=20, fontweight='bold')
+fig.suptitle('Ganho no teste por cenário (em mil US$)', x=0.01, y=0.99, ha='left', fontsize=20, fontweight='bold')
 cb = fig.colorbar(im, ax=axes, shrink=0.8, pad=0.02)
 cb.set_label('lucro (azul) / prejuízo (vermelho)', color=TEXTO2)
-cb.ax.yaxis.set_major_formatter(FMT_MIL)
+cb.ax.yaxis.set_major_formatter(FMT_USD)
 cb.outline.set_visible(False)
 nota(fig, 'Em cada cenário o limiar do modelo é escolhido no treino e o ganho é medido no teste (1.409 clientes).')
 salvar(fig, '07_sensibilidade_cenarios')
+
+# ---------- 07b: três cenários (resumo do 07) ----------
+cenarios = [('Otimista', 0, 4), ('Base', 1, 2), ('Pessimista', 4, 0)]
+rot = [f'{n}\ncontato US\\$ {custos[i]}\nretenção {pct(taxas_rec[j], 0)}' for n, i, j in cenarios]
+v_mod = [m_mod[i, j] for _, i, j in cenarios]
+v_tod = [m_tod[i, j] for _, i, j in cenarios]
+x = np.arange(3)
+w = 0.36
+fig, ax = plt.subplots(figsize=(9, 5.8))
+ax.bar(x - w / 2 - 0.01, v_mod, w, color=AZUL, label='Com o modelo')
+ax.bar(x + w / 2 + 0.01, v_tod, w, color=LARANJA, label='Ligando para todos')
+for xs, vs in [(x - w / 2 - 0.01, v_mod), (x + w / 2 + 0.01, v_tod)]:
+    for xi, v in zip(xs, vs):
+        txt = ('−' if v < 0 else '') + br(abs(v) / 1000, 1)
+        ax.text(xi, v + (3500 if v >= 0 else -3500), txt, ha='center', va='bottom' if v >= 0 else 'top',
+                fontsize=14, fontweight='bold', color=TEXTO)
+ax.axhline(0, color=TEXTO2, lw=1)
+ax.set_xticks(x, rot)
+ax.tick_params(axis='x', length=0)
+ax.yaxis.set_major_formatter(FMT_USD)
+ax.set_ylim(-75000, 175000)
+ax.set_ylabel('Ganho da campanha (US$)')
+ax.set_title('Ganho da campanha em três cenários')
+ax.legend(loc='upper right')
+fig.text(0.01, -0.08, r'Teste (1.409 clientes), valores em mil US\$. Cenário base = premissas usadas no estudo. '
+          'Recorte de 3 dos 25 cenários do gráfico seguinte.',
+         ha='left', va='top', fontsize=12, color=TEXTO2, wrap=True)
+salvar(fig, '07b_tres_cenarios')
 
 # ---------- 08: o que leva ao cancelamento ----------
 prep_fit = logit.named_steps['prep']
